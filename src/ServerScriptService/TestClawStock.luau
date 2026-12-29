@@ -44,7 +44,7 @@ local function count(m)
     m:SetAttribute("PlushCount",n)
     local cap = m.Cabinet["Top case"]
     local label = cap:FindFirstChild("OutOfPrizes")
-    if n==0 and not label and m~=display then
+    if n==0 and not label then
         label = Instance.new("BillboardGui")
         label.Name, label.Size = "OutOfPrizes",UDim2.fromOffset(155,30)
         label.StudsOffsetWorldSpace = Vector3.new(0,.93,0)
@@ -98,6 +98,14 @@ function Stock.take(m,teddy,scene)
     return true
 end
 
+-- Commit an escape once. Bypass the display's normal automatic restock.
+function Stock.emptyAfterEscape(m,pack)
+    if not m.Parent or not m:GetAttribute("MasterBusy") or pack.Parent~=m.Prizes then return false end
+    pack:ClearAllChildren()
+    count(m)
+    return true
+end
+
 function Stock.candidates(player)
     local choices = {}
     for _,m in items:GetChildren() do
@@ -125,7 +133,7 @@ refill.OnServerEvent:Connect(function(player,id,m)
     if os.clock()-(last[player] or -1)<.15 then return reply(false,"Try again") end
     last[player]=os.clock()
     if #Players:GetPlayers()~=1 or Layout.store(player)~=store or not Layout.inside(player,store)
-        or typeof(m)~="Instance" or not Stock.owns(player,m) then
+        or typeof(m)~="Instance" or not (Stock.owns(player,m) or (m==display and display.Parent==island)) then
         return reply(false,"Select your own claw machine")
     end
     if m:GetAttribute("MasterBusy") then return reply(false,"Wait for the Claw Master") end

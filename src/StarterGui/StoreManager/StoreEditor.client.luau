@@ -345,6 +345,9 @@ local function aim(point)
         if hover and hover:GetAttribute("OwnerUserId")~=player.UserId then hover=nil end
     end
     if refilling then
+        -- The fixed display can be restocked, never moved or archived.
+        local display=shop.Parent:FindFirstChild("BasicClaw")
+        if inside and display and result and result.Instance:IsDescendantOf(display) then hover=display end
         if hover and hover.Name~="BasicClaw" then hover=nil end
         if hover then
             local count=hover:GetAttribute("PlushCount") or 0
@@ -353,7 +356,7 @@ local function aim(point)
                 elseif count>=capacity then "Already full  •  "..count.."/"..capacity
                 else "Refill this claw  •  "..count.."/"..capacity)
         else
-            advice("Select a placed claw to load the set")
+            advice("Select a claw to load the set")
         end
     end
     glow.Enabled=hover~=nil
@@ -515,7 +518,7 @@ if Run:IsStudio() then
         packRemote.OnClientEvent:Connect(onReply)
         entry.Activated:Connect(function()
             if not openGrid() then return end
-            if shop.Name~="TestStore" or not items:FindFirstChild("BasicClaw") then
+            if shop.Name~="TestStore" or not (items:FindFirstChild("BasicClaw") or shop.Parent:FindFirstChild("BasicClaw")) then
                 cancel()
                 hint("Place a Basic Claw first",2)
                 return

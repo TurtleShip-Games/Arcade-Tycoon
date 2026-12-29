@@ -174,7 +174,11 @@ function Club.warn(raid)
         banner.BackgroundColor3=Color3.fromHex("133B40")
         border.Color,title.TextColor3=Color3.fromHex("6FEDCA"),Color3.fromHex("93FFE0")
         title.Text=if hit then (if ko then "은둔고수 제압!" else "Master stopped!") else (if ko then "은둔고수가 달아났어요" else "The master escaped")
-        help.Text=if ko then "인형이 제자리로 돌아옵니다  •  손실 없음" else "Returning all prizes  •  Nothing lost"
+        if hit then
+            help.Text=if ko then "인형이 제자리로 돌아옵니다  •  손실 없음" else "Returning all prizes  •  Nothing lost"
+        else
+            help.Text=if ko then "인형을 모두 잃었어요  •  건설에서 보충하세요" else "All prizes lost  •  Use Build to refill"
+        end
     end
 end
 

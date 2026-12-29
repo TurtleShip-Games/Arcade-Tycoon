@@ -1,4 +1,5 @@
--- A special visit borrows every remaining plush. Never call Stock.take or pay out.
+-- A successful escape empties this machine. Interruption or a hit saves the stock.
+local Stock=require(script.Parent.TestClawStock)
 local Art=require(script.Parent.TestClawVisuals)
 local Club=require(script.Parent.TestClawClub)
 local Master={}
@@ -29,6 +30,7 @@ function Master:close()
     local m=self.machine
     if not m.Parent then return end
     m:SetAttribute("MasterBusy",nil)
+    if self.escaped then return end
     local base=m:GetPivot()
     for _,p in self.prizes do
         if p.bear.Parent==self.pack then p.bear:PivotTo(base*p.home) end
@@ -129,18 +131,24 @@ function Master:run(facing,route,exit,animate,moveClaw)
     end
     local escaped=leave()
     if not self.hit and not escaped then return end
-    self:finish(self.hit)
-    scene:SetAttribute("Phase",if self.hit then "KnockedDown" else "Returning")
+    if not self.hit then
+        if not Stock.emptyAfterEscape(machine,self.pack) then return end
+        self.escaped=true
+        scene:SetAttribute("Phase","Escaped")
+        self:finish(false)
+        animate(1.42,function() end)
+        return
+    end
+    self:finish(true)
+    scene:SetAttribute("Phase","KnockedDown")
     for _,p in prizes do p.from=p.bear:GetPivot() end
-    local dir=if self.hit then landing(self,root) else nil
+    local dir=landing(self,root)
     -- Fall about the feet with a short bounce. The prizes fly back independently.
     if not animate(1.42,function(t)
-        if self.hit then
-            local a=math.min(1,3.35*t)
-            local bounce=math.max(0,math.sin((t-.3)*math.pi*6))*(if t<.47 then .16 else 0)
-            local offset=dir*(.35*a)+up*((if dir.X==0 then .8 else 1.13)*a+bounce)
-            pose(root*C(offset)*CFrame.fromAxisAngle(up:Cross(dir),math.pi*.5*a*a),0,1-a)
-        end
+        local a=math.min(1,3.35*t)
+        local bounce=math.max(0,math.sin((t-.3)*math.pi*6))*(if t<.47 then .16 else 0)
+        local offset=dir*(.35*a)+up*((if dir.X==0 then .8 else 1.13)*a+bounce)
+        pose(root*C(offset)*CFrame.fromAxisAngle(up:Cross(dir),math.pi*.5*a*a),0,1-a)
         for i,p in prizes do
             local k=math.clamp((t-.07-i*.019)/.71,0,1)
             local height=math.sin(k*math.pi)*(1.7+(i%3)*.33)

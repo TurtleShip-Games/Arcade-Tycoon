@@ -14,7 +14,16 @@ local floor = island.TestStore.Floor
 local display = island.BasicClaw
 local V, C = Vector3.new, CFrame.new
 local up = Vector3.yAxis
-local payout = 25 -- Test dollars per completed delivery. Never saved.
+-- Balance settings for the solo prototype. Tier 1 through 5, in percent.
+local payout = 25 -- Per completed regular play, including a miss.
+local MASTER_PERCENT = 5
+local WIN_PERCENT = {75, 60, 45, 30, 15}
+local rng = Random.new()
+local function machineTier(m)
+    local tier = m:GetAttribute("Tier")
+    if type(tier)~="number" or tier~=tier then return 1 end
+    return math.clamp(math.floor(tier),1,#WIN_PERCENT)
+end
 
 local function tester()
     local players = Players:GetPlayers()
@@ -175,34 +184,58 @@ local function visit(player,scene,turn,machine,base,route,teddy,moveClaw,release
     if not travel(home,above,.73,false) or not travel(above,catch,.79,false) then return end
     if not animate(.29,function(t) moveClaw(catch,ease(t)) end) then return end
     scene:SetAttribute("Phase","Lifting")
-    if not travel(catch,above,.83,true) or not travel(above,drop,.91,true) then return end
-    if not animate(.2,function(t) moveClaw(drop,1-ease(t)) end) then return end
-
-    local release = teddy:GetPivot()
-    local hatch = machine.FrontHardware["Chute flap"].CFrame.Position
     local stepBack = facing*C(0,0,.9)
-    if not animate(.48,function(t)
-        teddy:PivotTo(release + (hatch-release.Position)*(t*t))
-        moveClaw(drop:Lerp(home,ease(t)),0)
-        button.CFrame = buttonHome - up*(.07*(1-t))
-        pose(facing:Lerp(stepBack,ease(t)),math.sin(t*math.pi)*.4,1-t)
-    end) then return end
-    local handoff = stepBack*C(0,2.32,-1.08)
-    local pickup = C(hatch+base.LookVector*.45)*base.Rotation
-    if not animate(.4,function(t)
-        teddy:PivotTo(pickup:Lerp(handoff,ease(t)))
-        pose(stepBack,0,ease(t))
-    end) then return end
+    local won = rng:NextInteger(1,100) <= WIN_PERCENT[machineTier(machine)]
+    if won then
+        if not travel(catch,above,.83,true) or not travel(above,drop,.91,true) then return end
+        if not animate(.2,function(t) moveClaw(drop,1-ease(t)) end) then return end
+
+        local release = teddy:GetPivot()
+        local hatch = machine.FrontHardware["Chute flap"].CFrame.Position
+        if not animate(.48,function(t)
+            teddy:PivotTo(release + (hatch-release.Position)*(t*t))
+            moveClaw(drop:Lerp(home,ease(t)),0)
+            button.CFrame = buttonHome - up*(.07*(1-t))
+            pose(facing:Lerp(stepBack,ease(t)),math.sin(t*math.pi)*.4,1-t)
+        end) then return end
+        local handoff = stepBack*C(0,2.32,-1.08)
+        local pickup = C(hatch+base.LookVector*.45)*base.Rotation
+        if not animate(.4,function(t)
+            teddy:PivotTo(pickup:Lerp(handoff,ease(t)))
+            pose(stepBack,0,ease(t))
+        end) then return end
+    else
+        -- The grip slips before the claw reaches the chute. Leave the same bear in its slot.
+        local slip = catch:Lerp(above,.65)
+        if not travel(catch,slip,.59,true) then return end
+        scene:SetAttribute("Phase","Missed")
+        local lifted = teddy:GetPivot()
+        if not animate(.48,function(t)
+            moveClaw(slip:Lerp(above,ease(t)),1-math.min(1,t*4))
+            teddy:PivotTo(lifted:Lerp(start,t*t))
+        end) then return end
+        if not animate(.74,function(t)
+            local f = ease(t)
+            moveClaw(above:Lerp(home,f),0)
+            button.CFrame = buttonHome - up*(.07*(1-f))
+            pose(facing:Lerp(stepBack,f),math.sin(t*math.pi)*.4,1-f)
+        end) then return end
+    end
 
     -- Only this server can finish a visit. Read the latest balance, including purchases.
     if tester() ~= player or not validTarget(player,machine,base) then return end
-    if not Stock.take(machine,teddy,scene) then return end
-    held, root = teddy, stepBack
+    if won then
+        if not Stock.take(machine,teddy,scene) then return end
+        held = teddy
+    end
+    root = stepBack
+    scene:SetAttribute("Result",if won then "Won" else "Missed")
     player:SetAttribute("Dollars",player:GetAttribute("Dollars")+payout)
     scene:SetAttribute("Phase","Paid")
     local reward = Art.reward(scene,base*C(-1.4,6.4,-2.8),payout)
     if not animate(1.42,function(t)
-        pose(root + up*(.38*math.sin(math.pi*math.min(1,t*2.4))),0,0,held)
+        local lift = if won then .38*math.sin(math.pi*math.min(1,t*2.4)) else -.12*math.sin(t*math.pi)
+        pose(root + up*lift,0,0,held)
         reward(t)
     end) then return end
     scene:SetAttribute("Phase","Leaving")
@@ -216,11 +249,8 @@ end
 
 -- Weighted draw without replacement. Only free, stocked machines enter a draw.
 local MAX_VISITORS = 6
-local rng = Random.new()
 local function attraction(m)
-    local tier = m:GetAttribute("Tier")
-    if type(tier)~="number" or tier~=tier then tier=1 end
-    return 2 ^ (math.clamp(math.floor(tier),1,5)-1)
+    return 2 ^ (machineTier(m)-1)
 end
 
 local function draw(choices)
@@ -240,9 +270,7 @@ end
 local visitors = Instance.new("Folder")
 visitors.Name, visitors.Parent = "TestVisitors",island
 local busy = {}
-local nextMaster = 0
 local masterScene
-local MASTER_COOLDOWN = 65
 Club.start(tester)
 local active, serial = 0,0
 local blockedUntil = setmetatable({}, {__mode="k"})
@@ -256,7 +284,8 @@ local function dispatch(player,machine,base,route,teddy)
     target.Name, target.Value, target.Parent = "Target",machine,scene
     busy[machine] = scene
     active += 1
-    local special = id>=2 and not masterScene and os.clock()>=nextMaster
+    -- Only one warning and club target can be active at a time.
+    local special = not masterScene and rng:NextInteger(1,100) <= MASTER_PERCENT
     if special then masterScene=scene end
     scene.Parent = visitors
 
@@ -279,10 +308,7 @@ local function dispatch(player,machine,base,route,teddy)
             local restored,why=pcall(raid.close,raid)
             if not restored then warn("Master cleanup: "..tostring(why)) end
         end
-        if special then
-            masterScene=nil
-            nextMaster=os.clock()+MASTER_COOLDOWN
-        end
+        if special then masterScene=nil end
         local clean,reason = pcall(release)
         scene:Destroy()
         active -= 1
