@@ -30,6 +30,62 @@ panel.Visible=false
 rotate.Visible=false
 notice.Visible=false
 local keys={"Build","Delete","Edit"}
+-- The fourth tab belongs to the Studio test, just like the visitors and stock.
+local testing=Run:IsStudio()
+local korean=player.LocaleId:sub(1,2)=="ko"
+local function tr(ko,en) return if korean then ko else en end
+local armory,equipButton,clubRemote,weaponView
+if testing then
+    local tab=dock.Edit:Clone()
+    tab.Name="Weapons"
+    tab.Key.Number.Text="4"
+    tab.Title.Text=tr("무기","Weapons")
+    tab.Title.TextSize=16
+    tab.Key.BackgroundColor3=color("D1A7FF")
+    tab.Position=U(416,8)
+    tab.Parent=dock
+    dock.Size=U(556,66)
+    notice.Position+=U(68,0)
+    rotate.Position+=U(68,0)
+    table.insert(keys,tab.Name)
+
+    armory=panel:Clone()
+    armory.Name="Weapons"
+    armory.Items:Destroy()
+    armory.Empty:Destroy()
+    armory.Tip:Destroy()
+    armory.Title.Text=tr("무기","Weapons")
+    armory.Size=U(420,222)
+    armory.Visible=false
+    armory.Parent=gui
+    local card=new("Frame",armory,"WoodenClub",{
+        Size=U(392,150),Position=U(14,57),BackgroundColor3=color("F8F2FF"),BorderSizePixel=0})
+    new("UICorner",card,"Corner",{CornerRadius=UDim.new(0,13)})
+    weaponView=new("ViewportFrame",card,"Preview",{
+        Position=U(10,10),Size=U(130,130),BackgroundColor3=color("E5D6FF"),
+        Ambient=color("D7C8C8"),LightColor=color("FFF3D5"),LightDirection=V(-1,-1,-2),BorderSizePixel=0})
+    new("UICorner",weaponView,"Corner",{CornerRadius=UDim.new(0,10)})
+    local function line(name,text,y,size,tint)
+        return new("TextLabel",card,name,{Position=U(153,y),Size=U(229,size+7),
+            BackgroundTransparency=1,Font=Enum.Font.GothamBold,TextSize=size,
+            TextXAlignment=Enum.TextXAlignment.Left,TextColor3=color(tint),Text=text})
+    end
+    line("Type",tr("기본 무기","STARTER"),10,12,"715293")
+    line("Name",tr("나무 몽둥이","Wooden Club"),32,22,"192D44")
+    line("Info",tr("은둔고수만 한 번에 제압","One hit  •  Claw Master only"),64,14,"475B75")
+    equipButton=new("TextButton",card,"Equip",{Size=U(226,42),Position=U(153,96),
+        Text=tr("장착","Equip"),Font=Enum.Font.GothamBold,TextSize=17,
+        BackgroundColor3=color("6643AF"),TextColor3=color("FFFFFF")})
+    new("UICorner",equipButton,"Corner",{CornerRadius=UDim.new(0,10)})
+end
+local function hasClub()
+    return player.Character and player.Character:FindFirstChild("WoodenClub")~=nil
+end
+local function updateWeapon()
+    local held=hasClub()
+    equipButton.Text=if held then tr("장착 중  ·  해제","Equipped  •  Unequip") else tr("장착","Equip")
+    equipButton.BackgroundColor3=color(if held then "266C66" else "6643AF")
+end
 local buttons,styles,colors={},{},{}
 for _,name in keys do
     local b=dock:WaitForChild(name)
@@ -45,8 +101,10 @@ local function resize()
     local size=gui.AbsoluteSize
     if size.X<24 or size.Y<24 then return end
     local wide=size.X>=600
-    local factor=math.min(1,(size.X-20)/(if wide then 878 else 420))
+    local factor=math.min(1,(size.X-20)/(if wide then 878 else dock.Size.X.Offset))
     toolbarScale.Scale=baseScale*factor
+    -- The wallet ends 224 scaled pixels left of center. Keep the original gap.
+    if testing then dock.Position=UDim2.new(.5,if wide then 68*factor else 0,1,-18) end
     local extra=if wide then 0 else 90
     notice.Position=hintPos-U(0,extra/factor)
     rotate.Position=rotatePos-U(0,extra/factor)
@@ -55,6 +113,10 @@ local function resize()
     local w=panel.Size.X.Scale*size.X+panel.Size.X.Offset
     local h=panel.Size.Y.Scale*size.Y+panel.Size.Y.Offset
     panelScale.Scale=math.max(.1,math.min(baseZoom,(size.X-24)/math.max(w,1),(size.Y-bottom-12)/math.max(h,1)))
+    if armory then
+        armory.InventoryScale.Scale=panelScale.Scale
+        armory.Position=panel.Position
+    end
 end
 resize()
 gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
@@ -149,6 +211,7 @@ local function cancel()
     if view then view:Destroy() end
     shop,view,grid,items,glow=nil,nil,nil,nil,nil
     panel.Visible=false
+    if armory then armory.Visible=false end
     notice.Visible=false
     hintUntil=0
     markMode(nil)
@@ -218,7 +281,10 @@ local function toggle(name)
     cancel()
     if same then return end
     markMode(name)
-    if name=="Build" then
+    if name=="Weapons" then
+        updateWeapon()
+        armory.Visible=true
+    elseif name=="Build" then
         refresh()
         panel.Visible=true
     else
@@ -283,7 +349,8 @@ local function aim(point)
         if hover then
             local count=hover:GetAttribute("PlushCount") or 0
             local capacity=packRemote:GetAttribute("Capacity")
-            advice(if count>=capacity then "Already full  •  "..count.."/"..capacity
+            advice(if hover:GetAttribute("MasterBusy") then tr("은둔고수가 인형을 가져가고 있어요","Wait for the Claw Master")
+                elseif count>=capacity then "Already full  •  "..count.."/"..capacity
                 else "Refill this claw  •  "..count.."/"..capacity)
         else
             advice("Select a placed claw to load the set")
@@ -311,10 +378,15 @@ Run.RenderStepped:Connect(function()
     if not pending then aim(Input:GetMouseLocation()) end
 end)
 local function interact(point)
+    if not mode and clubRemote and hasClub() then
+        clubRemote:FireServer("Swing")
+        return
+    end
     if not view or pending or Layout.store(player)~=shop or not Layout.inside(player,shop) then return end
     local rect=aim(point)
     if not chosen and mode=="Edit" and hover then selectItem(hover.Name,hover) return end
     if not rect and (not hover or (mode~="Delete" and not refilling)) then return end
+    if refilling and hover and hover:GetAttribute("MasterBusy") then return end
     requestId+=1
     pending=requestId
     if refilling then
@@ -347,6 +419,27 @@ local function spin()
 end
 rotate.Activated:Connect(spin)
 close.Activated:Connect(cancel)
+if testing then
+    armory.Close.Activated:Connect(cancel)
+    equipButton.Activated:Connect(function()
+        if not clubRemote or not player:GetAttribute("ClubAvailable") then
+            cancel()
+            hint(tr("테스트 섬에서 장착할 수 있어요","Equip on the test island"),2)
+            return
+        end
+        clubRemote:FireServer(if hasClub() then "Stow" else "Equip")
+        cancel()
+    end)
+    task.spawn(function()
+        clubRemote=Shared:WaitForChild("TestClawClub")
+        local model=clubRemote:WaitForChild("WoodenClub"):Clone()
+        model:PivotTo(CFrame.Angles(0,0,-.69))
+        model.Parent=weaponView
+        local center=model:GetBoundingBox().Position
+        weaponView.CurrentCamera=new("Camera",weaponView,"PreviewCamera",{
+            FieldOfView=34,CFrame=CFrame.lookAt(center+V(0,1,6.3),center)})
+    end)
+end
 for name,button in buttons do button.Activated:Connect(function() toggle(name) end) end
 local bindings=new("InputContext",gui,"ManagementKeys",{Enabled=true})
 local function bind(name,key,fn)
@@ -356,9 +449,21 @@ local function bind(name,key,fn)
         if not Input:GetFocusedTextBox() then fn() end
     end)
 end
-for i,key in {Enum.KeyCode.One,Enum.KeyCode.Two,Enum.KeyCode.Three} do
-    local name=keys[i]
+local shortcuts={Enum.KeyCode.One,Enum.KeyCode.Two,Enum.KeyCode.Three,Enum.KeyCode.Four}
+for i,name in keys do
+    local key=shortcuts[i]
     bind(name,key,function() toggle(name) end)
+end
+if testing then
+    bind("Strike",Enum.KeyCode.F,function()
+        if clubRemote and player:GetAttribute("ClawWarning") then
+            cancel()
+            clubRemote:FireServer("Strike")
+        end
+    end)
+    player:GetAttributeChangedSignal("ClawWarning"):Connect(function()
+        if player:GetAttribute("ClawWarning") and mode=="Weapons" then cancel() end
+    end)
 end
 bind("Rotate",Enum.KeyCode.R,spin)
 player.CharacterRemoving:Connect(cancel)

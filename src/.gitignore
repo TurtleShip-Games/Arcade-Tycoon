@@ -1,0 +1,15 @@
+*.rbxl.lock
+*.rbxlx.lock
+*.rbxm.lock
+*.rbxmx.lock
+*.rbxl.autosave
+*.rbxlx.autosave
+*.rbxl.tmp
+*.rbxlx.tmp
+.env
+.env.*
+!.env.example
+.idea/
+.vscode/
+Thumbs.db
+.DS_Store

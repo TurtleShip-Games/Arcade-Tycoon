@@ -116,4 +116,58 @@ function Art.reward(parent, origin, amount)
     end
 end
 
+-- Adult visitor. Pivot at the feet so the same rig can walk, carry and topple.
+function Art.master(scene)
+    local guest = group(scene,"ClawMaster")
+    local body = group(guest,"Body")
+    local coat,trim = hex("222035"),hex("564271")
+    local face,hair = hex("C79678"),hex("D8DFDD")
+    local black,amber = hex("151323"),hex("FFB53F")
+    local legs,arms = {},{}
+    part(body,"Overcoat",coat,V(1.83,2.06,1.06),C(0,2.51,0))
+    part(body,"Belt",black,V(1.91,.28,1.11),C(0,2.06,0))
+    part(body,"Buckle",gold,V(.43,.3,.1),C(0,2.06,-.57))
+    local chest = part(body,"Collar",trim,V(2,.43,1.22),C(0,3.44,0))
+    part(body,"Head",face,V(1.61,1.35,1.28),C(0,4.19,-.19))
+    part(body,"Silver hair",hair,V(1.7,1.21,.57),C(0,4.21,.25))
+    part(body,"Beard",hair,V(1.26,.54,.34),C(0,3.72,-.9)*R(.17,0,0))
+    -- Only the generic beard mesh from free Creator Store model 73180834 (lolkarthus).
+    local beard=part(body,"Whiskers",hair,V(1,.4,1),C(0,3.58,-.72))
+    local mesh=Instance.new("SpecialMesh")
+    mesh.MeshType,mesh.MeshId=Enum.MeshType.FileMesh,"rbxassetid://18724156"
+    mesh.Scale,mesh.Parent=V(.8,.8,.8),beard
+    part(body,"Grin",black,V(.55,.075,.06),C(.08,3.81,-1.08)*R(0,0,.14))
+    part(body,"Nose",face,V(.29,.32,.28),C(0,4.03,-.93))
+    local hat=C(.04,4.73,-.16)*R(-.09,0,-.11)
+    for _,ring in {{"Brim",.12,2.82,0,black},{"Crown",.72,1.94,.37,coat},{"Ribbon",.19,1.97,.19,trim}} do
+        part(body,ring[1],ring[5],V(ring[2],ring[3],ring[3]),hat*C(0,ring[4],0)*R(0,0,math.pi/2),Enum.PartType.Cylinder)
+    end
+    part(body,"Pin",gold,V(.23,.23,.06),hat*C(.42,.23,-.91)*R(0,-.4,.785))
+    for _,s in {-1,1} do
+        part(body,"Sideburn",hair,V(.21,.87,.8),C(s*.78,4.13,-.36))
+        part(body,"Lapel",trim,V(.27,1.34,.1),C(s*.43,2.94,-.55)*R(0,0,-s*.47))
+        oval(body,"Spectacles",black,V(.63,.51,.14),V(.396*s,4.24,-.86))
+        oval(body,"Glint",amber,V(if s==1 then .13 else .07,.17,.08),V(.36*s,4.23,-.93)).Material=Enum.Material.Neon
+        part(body,"Brow",hair,V(.59,.12,.13),C(.39*s,4.48,-.95)*R(0,0,s*.26))
+        local leg=group(guest,"Leg")
+        part(leg,"Trouser",black,V(.76,1.58,.84),C(0,-.71,0))
+        part(leg,"Boot",coat,V(.8,.47,1.1),C(0,-1.58,-.12))
+        local arm=group(guest,"Arm")
+        part(arm,"Sleeve",coat,V(.57,1.36,.77),C(0,-.46,0))
+        part(arm,"Cuff",trim,V(.59,.26,.78),C(0,-1.12,0))
+        part(arm,"Glove",black,V(.54,.57,.6),C(0,-1.5,0))
+        legs[s],arms[s]=leg,arm
+    end
+    local function pose(root,stride,reach)
+        local frame=root*C(0,math.abs(stride)*.09,0)
+        body:PivotTo(frame)
+        for _,s in {-1,1} do
+            local swing=stride*s*.46
+            legs[s]:PivotTo(frame*C(.44*s,1.82,0)*R(swing,0,0))
+            arms[s]:PivotTo(frame*C(1.17*s,3.25,0)*R(1.28*reach-swing*(1-reach),0,0)*R(0,0,-s*.18*reach))
+        end
+    end
+    return pose,chest
+end
+
 return Art

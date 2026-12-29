@@ -128,6 +128,7 @@ refill.OnServerEvent:Connect(function(player,id,m)
         or typeof(m)~="Instance" or not Stock.owns(player,m) then
         return reply(false,"Select your own claw machine")
     end
+    if m:GetAttribute("MasterBusy") then return reply(false,"Wait for the Claw Master") end
     reply(fill(m))
 end)
 Players.PlayerRemoving:Connect(function(p) last[p]=nil end)

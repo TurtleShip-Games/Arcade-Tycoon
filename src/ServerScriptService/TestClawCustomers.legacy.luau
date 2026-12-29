@@ -6,6 +6,8 @@ local Players = game:GetService("Players")
 local Pathfinding = game:GetService("PathfindingService")
 local Stock = require(script.Parent.TestClawStock)
 local Art = require(script.Parent.TestClawVisuals)
+local Master = require(script.Parent.TestClawMaster)
+local Club = require(script.Parent.TestClawClub)
 local island = workspace:WaitForChild("MachineTestIsland")
 local platform = island["Test Platform"]["Test floor"]
 local floor = island.TestStore.Floor
@@ -107,7 +109,7 @@ local function validTarget(player,machine,base)
         and machine:GetPivot():FuzzyEq(base,.001)
 end
 
-local function visit(player,scene,turn,machine,base,route,teddy,moveClaw,releaseMachine)
+local function visit(player,scene,turn,machine,base,route,teddy,moveClaw,releaseMachine,raid)
     local index = (turn-1)%3+1
     local button = machine.Controls["Push button"]
     local buttonHome = button.CFrame
@@ -122,12 +124,12 @@ local function visit(player,scene,turn,machine,base,route,teddy,moveClaw,release
                 return false
             end
             elapsed += math.min(dt,.1)
-            draw(math.min(elapsed/duration,1))
+            if draw(math.min(elapsed/duration,1))==false then return false end
         end
         return true
     end
 
-    local pose = Art.visitor(scene,index)
+    local pose = if raid then raid.pose else Art.visitor(scene,index)
     local console = base*V(.91,0,-4.22)
     local facing = CFrame.lookAt(console,console-base.LookVector)
     local entrance = outside-floor.CFrame.RightVector*1.75
@@ -153,6 +155,11 @@ local function visit(player,scene,turn,machine,base,route,teddy,moveClaw,release
         pose(root:Lerp(facing,ease(t)),0,ease(t))
         button.CFrame = buttonHome - up*(.07*ease(t))
     end) then return end
+
+    if raid then
+        raid:run(facing,route,outside+floor.CFrame.RightVector*1.75,animate,moveClaw)
+        return
+    end
 
     local start = teddy:GetPivot()
     local catch = start.Position + up*.69
@@ -233,6 +240,10 @@ end
 local visitors = Instance.new("Folder")
 visitors.Name, visitors.Parent = "TestVisitors",island
 local busy = {}
+local nextMaster = 0
+local masterScene
+local MASTER_COOLDOWN = 65
+Club.start(tester)
 local active, serial = 0,0
 local blockedUntil = setmetatable({}, {__mode="k"})
 
@@ -245,10 +256,12 @@ local function dispatch(player,machine,base,route,teddy)
     target.Name, target.Value, target.Parent = "Target",machine,scene
     busy[machine] = scene
     active += 1
+    local special = id>=2 and not masterScene and os.clock()>=nextMaster
+    if special then masterScene=scene end
     scene.Parent = visitors
 
     task.spawn(function()
-        local reset
+        local reset,raid
         local function release()
             -- An old departure must never reset the next guest's moving claw.
             if busy[machine]~=scene then return end
@@ -259,8 +272,17 @@ local function dispatch(player,machine,base,route,teddy)
         local ok,message = pcall(function()
             local move
             move,reset = bindClaw(machine,base,teddy)
-            visit(player,scene,id,machine,base,route,teddy,move,release)
+            if special then raid=Master.new(player,scene,machine,base) end
+            visit(player,scene,id,machine,base,route,teddy,move,release,raid)
         end)
+        if raid then
+            local restored,why=pcall(raid.close,raid)
+            if not restored then warn("Master cleanup: "..tostring(why)) end
+        end
+        if special then
+            masterScene=nil
+            nextMaster=os.clock()+MASTER_COOLDOWN
+        end
         local clean,reason = pcall(release)
         scene:Destroy()
         active -= 1
@@ -308,6 +330,7 @@ end
 -- Stagger arrivals at the doorway, even when several machines open together.
 while island.Parent do
     local player = tester()
+    Club.update(player)
     if player and active<MAX_VISITORS and admit(player) then
         task.wait(rng:NextNumber(1.5,2.65))
     else
