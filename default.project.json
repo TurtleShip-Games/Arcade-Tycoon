@@ -1,0 +1,40 @@
+{
+  "name": "Arcade-Tycoon",
+  "servePlaceIds": [139649162006733],
+  "emitLegacyScripts": true,
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "$path": "src/ReplicatedStorage",
+      "$ignoreUnknownInstances": true
+    },
+    "ServerScriptService": {
+      "$path": "src/ServerScriptService",
+      "$ignoreUnknownInstances": true
+    },
+    "StarterGui": {
+      "$ignoreUnknownInstances": true,
+      "MoneyHUD": {
+        "$className": "ScreenGui",
+        "$ignoreUnknownInstances": true,
+        "WalletController": {
+          "$path": "src/StarterGui/MoneyHUD/WalletController.client.luau"
+        }
+      },
+      "StoreManager": {
+        "$className": "ScreenGui",
+        "$ignoreUnknownInstances": true,
+        "StoreEditor": {
+          "$path": "src/StarterGui/StoreManager/StoreEditor.client.luau"
+        }
+      }
+    },
+    "StarterPlayer": {
+      "$ignoreUnknownInstances": true,
+      "StarterPlayerScripts": {
+        "$path": "src/StarterPlayer/StarterPlayerScripts",
+        "$ignoreUnknownInstances": true
+      }
+    }
+  }
+}
